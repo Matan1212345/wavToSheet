@@ -1,0 +1,17 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+# The versions the export was verified with (SPEC-03, technical spikes). CI installs these on Python 3.14.
+torch==2.15.0+cpu
+demucs==4.1.0
+einops==0.8.2
+huggingface_hub==2.5.0
+julius==0.2.8
+lameenc==1.9.0
+numpy==2.5.5
+onnx==1.23.2
+onnx-ir==1.1.0
+onnxruntime==1.32.0
+onnxscript==0.7.2
+PyYAML==6.0.4
+safetensors==0.8.0
+sphn==0.2.1
+tqdm==4.70.1

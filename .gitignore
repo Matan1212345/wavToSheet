@@ -1,0 +1,21 @@
+# Build output
+build/
+.gradle/
+.kotlin/
+local.properties
+*.apk
+*.aab
+
+# Editors
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Large assets that CI makes or downloads (see .github/workflows/build.yml)
+app/src/main/assets/models/
+app/src/main/assets/web/verovio-toolkit-wasm.js
+
+# Model export
+__pycache__/
+*.onnx

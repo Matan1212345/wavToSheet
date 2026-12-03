@@ -1,0 +1,68 @@
+<!doctype html>
+<!-- The sheet music viewer: draws one MusicXML file with Verovio (assets/web/verovio-toolkit-wasm.js,
+     downloaded by CI from npm with its checksum checked). Pages are always black on white. -->
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=0.5, maximum-scale=6, user-scalable=yes">
+<style>
+  html, body { margin: 0; padding: 0; background: transparent; }
+  #pages { padding: 8px 16px 32px; }
+  .page { background: #fff; border-radius: 8px; margin: 8px 0; overflow: hidden;
+          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); }
+  .page svg { display: block; width: 100%; height: auto; }
+  @media print {
+    @page { size: A4; margin: 0; }
+    #pages { padding: 0; }
+    .page { margin: 0; border-radius: 0; box-shadow: none; break-after: page; }
+    .page:last-child { break-after: auto; }
+  }
+</style>
+<script src="verovio-toolkit-wasm.js"></script>
+</head>
+<body>
+<div id="pages"></div>
+<script>
+  "use strict";
+  const params = new URLSearchParams(location.search);
+  const bridge = window.Android || { rendered() {}, failed(m) { console.log(m); } };
+
+  function fail(e) {
+    bridge.failed(String(e && e.message ? e.message : e));
+  }
+
+  verovio.module.onRuntimeInitialized = async () => {
+    try {
+      const response = await fetch(params.get("file"));
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const xml = await response.text();
+      const tk = new verovio.toolkit();
+      tk.setOptions({
+        pageWidth: 2100, pageHeight: 2970, scale: 40,
+        pageMarginTop: 80, pageMarginBottom: 80, pageMarginLeft: 70, pageMarginRight: 70,
+        adjustPageHeight: false, breaks: "auto", footer: "none", svgViewBox: true,
+        condenseFirstPage: false,
+      });
+      if (!tk.loadData(xml)) throw new Error("Verovio couldn't read the file");
+      const count = tk.getPageCount();
+      const label = params.get("label") || "Page %1$d of %2$d";
+      const container = document.getElementById("pages");
+      for (let p = 1; p <= count; p++) {
+        const page = document.createElement("div");
+        page.className = "page";
+        page.setAttribute("role", "img");
+        page.setAttribute("aria-label", label.replace("%1$d", p).replace("%2$d", count));
+        page.innerHTML = tk.renderToSVG(p);
+        container.appendChild(page);
+        // Lets the first pages appear while the rest are drawn.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+      bridge.rendered(count);
+    } catch (e) {
+      fail(e);
+    }
+  };
+  window.addEventListener("error", (e) => fail(e.message));
+</script>
+</body>
+</html>

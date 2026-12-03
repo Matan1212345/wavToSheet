@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# Runs the release APK on an emulator before it's published. R8 removes code it thinks is unused,
+# and code reached only by reflection or JNI (ONNX Runtime) or JavaScript (the sheet viewer) breaks
+# only when the app runs. This opens the app, imports a short recording through "Open with",
+# waits for the whole pipeline (decode → separate → analyze → notate), opens the song and one
+# part's sheet music, and fails if the app crashes or a step doesn't finish.
+# Usage: smoke-test.sh <apk> <mapping.txt> <test.wav>
+set -u
+
+apk=$1
+mapping=$2
+wav=$3
+pkg=io.github.matan1212345.wavtosheet
+retrace="$ANDROID_HOME/cmdline-tools/latest/bin/retrace"
+
+fail() {
+  local message=$1 details=${2:-}
+  echo "::error::$message"
+  {
+    echo "## Smoke test: $message"
+    if [ -n "$details" ]; then
+      echo '```'
+      tail -n 150 "$details"
+      echo '```'
+    fi
+  } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+  if [ -n "$details" ]; then cat "$details"; fi
+  exit 1
+}
+
+# Writes $1 with the original class and method names to decoded.txt.
+decode() {
+  "$retrace" "$mapping" "$1" > decoded.txt 2>&1 || cp "$1" decoded.txt
+}
+
+check_no_crash() {
+  adb logcat -d -b crash > crash.txt
+  if grep -q "Process: $pkg" crash.txt; then
+    decode crash.txt
+    fail "wavToSheet crashed $1" decoded.txt
+  fi
+}
+
+collect_diagnostics() {
+  {
+    echo "--- Text on the screen ---"
+    timeout 30 adb shell uiautomator dump /sdcard/window.xml > /dev/null
+    adb shell cat /sdcard/window.xml | grep -oE '(text|content-desc)="[^"]+"' | head -n 80
+    echo "--- wavToSheet's log ---"
+    adb logcat -d -s wavToSheet:V AndroidRuntime:E | tail -n 200
+  } > diagnostics.txt 2>&1
+  adb exec-out screencap -p > smoke-test-screen.png 2> /dev/null || true
+  decode diagnostics.txt
+}
+
+# Waits up to $1 seconds for a log line matching $2.
+wait_for_log() {
+  local deadline=$((SECONDS + $1))
+  while [ "$SECONDS" -lt "$deadline" ]; do
+    check_no_crash "$3"
+    if adb logcat -d -s wavToSheet:V | grep -qE "$2"; then return 0; fi
+    sleep 5
+  done
+  return 1
+}
+
+# Taps the first element whose text matches the regular expression $1.
+tap_text() {
+  timeout 30 adb shell uiautomator dump /sdcard/window.xml > /dev/null
+  local bounds x1 y1 x2 y2
+  bounds=$(adb shell cat /sdcard/window.xml | grep -oE "text=\"($1)\"[^>]*bounds=\"[^\"]+\"" | head -n 1 |
+    grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]')
+  if [ -z "$bounds" ]; then return 1; fi
+  read -r x1 y1 x2 y2 <<< "$(echo "$bounds" | tr -c '0-9' ' ')"
+  adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
+}
+
+adb install -r -g "$apk" || fail "The APK didn't install"
+adb logcat -c || true
+
+echo "Opening wavToSheet"
+adb shell am start -W -n "$pkg/.MainActivity"
+sleep 8
+check_no_crash "while opening"
+adb shell pidof "$pkg" > /dev/null || fail "wavToSheet isn't running after opening it"
+
+echo "Importing a test recording"
+dir=/sdcard/Android/data/$pkg/files
+adb shell mkdir -p "$dir"
+adb push "$wav" "$dir/smoke.wav" > /dev/null || fail "Couldn't copy the test recording to the emulator"
+adb shell am start -W -a android.intent.action.VIEW -d "file://$dir/smoke.wav" -t audio/wav -n "$pkg/.MainActivity"
+
+echo "Waiting for processing"
+if ! wait_for_log 900 "Song ready: " "while processing"; then
+  collect_diagnostics
+  fail "The test recording wasn't processed within 15 minutes" decoded.txt
+fi
+line=$(adb logcat -d -s wavToSheet:V | grep -m 1 "Song ready: ")
+echo "$line"
+song=$(echo "$line" | grep -oE 'Song ready: [a-z0-9x]+' | cut -d ' ' -f 3)
+
+echo "Opening the song"
+adb shell am start -W -n "$pkg/.MainActivity" --es open_song "$song"
+sleep 6
+check_no_crash "while opening the song"
+
+echo "Opening a part"
+if ! tap_text "Bass|Lead and other|Drums|Keys|Guitar|Vocals"; then
+  collect_diagnostics
+  fail "The song screen shows no parts" decoded.txt
+fi
+if ! wait_for_log 120 "Sheet rendered: [1-9]" "while drawing the sheet music"; then
+  collect_diagnostics
+  fail "The sheet music wasn't drawn within 2 minutes" decoded.txt
+fi
+adb logcat -d -s wavToSheet:V | grep "Sheet rendered"
+adb exec-out screencap -p > smoke-test-screen.png 2> /dev/null || true
+
+echo "Going to the home screen"
+adb shell input keyevent KEYCODE_HOME
+sleep 3
+check_no_crash "in the background"
+
+summary="Smoke test passed: imported a recording, processed it (${line#*Song ready: }), and drew its sheet music."
+echo "$summary"
+echo "$summary" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"

@@ -1,0 +1,272 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    # A tag such as v1.0.0 makes an official release.
+    tags: ["v*"]
+  workflow_dispatch:
+  schedule:
+    # Weekly, so the cached debug signing key and model are never evicted (GitHub drops caches unused for 7 days).
+    - cron: "23 4 * * 1"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  KEYSTORE_CACHE_KEY: wavtosheet-debug-keystore-v1
+  # The sheet music engraver, from npm; the build stops if the download doesn't match this checksum.
+  VEROVIO_VERSION: "6.4.1"
+  VEROVIO_SHA512: "+5exuA63AC0FHFo0L/4BlcF6EpEOWIp81pwz/afMupxss/tsrdVLxX8Pqh9QFzUOXcB4mP9Box4xc+hrkKN+LA=="
+
+jobs:
+  # The separation model is exported from the Demucs weights (tools/models/export_demucs.py) and
+  # cached until anything in tools/models changes. It isn't committed: it's 64 MB.
+  model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Restore the exported model
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: model
+          key: demucs-onnx-${{ hashFiles('tools/models/**') }}
+
+      - name: Set up Python
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Export Demucs to ONNX and check it against PyTorch
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          python -m pip install --quiet --disable-pip-version-check -r tools/models/requirements.txt
+          mkdir -p model
+          python tools/models/export_demucs.py --out model/htdemucs_6s.onnx 2>&1 | tee export.log
+          {
+            echo "## Model export"
+            echo '```'
+            grep -E '^\{|float32:|int8:' export.log || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Hand the model to the build
+        uses: actions/upload-artifact@v4
+        with:
+          name: model
+          path: model/
+          retention-days: 1
+
+  keep-signing-key:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Touch the cached debug signing key
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: ${{ env.KEYSTORE_CACHE_KEY }}
+
+  build:
+    needs: model
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle 9.5.0
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.5.0"
+
+      - name: Add the model
+        uses: actions/download-artifact@v4
+        with:
+          name: model
+          path: app/src/main/assets/models
+
+      - name: Add Verovio
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://registry.npmjs.org/verovio/-/verovio-${VEROVIO_VERSION}.tgz" -o verovio.tgz
+          actual=$(openssl dgst -sha512 -binary verovio.tgz | base64 -w0)
+          if [ "$actual" != "$VEROVIO_SHA512" ]; then
+            echo "::error::verovio-${VEROVIO_VERSION}.tgz doesn't match its checksum"
+            exit 1
+          fi
+          tar -xzf verovio.tgz package/dist/verovio-toolkit-wasm.js
+          cp package/dist/verovio-toolkit-wasm.js app/src/main/assets/web/
+          ls -l app/src/main/assets/models app/src/main/assets/web
+
+      # Every build is signed with the same debug key so a new APK installs over the previous one,
+      # until the release key is added as repository secrets (see MAINTAINING.md).
+      - name: Restore the debug signing key
+        id: keystore
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: ${{ env.KEYSTORE_CACHE_KEY }}
+
+      - name: Restore the release signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          IS_TAG: ${{ github.ref_type == 'tag' }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            if [ "$IS_TAG" = "true" ]; then
+              echo "::error::Releases must be signed with the release key. Add the RELEASE_KEYSTORE_BASE64 and RELEASE_KEYSTORE_PASSWORD secrets first (MAINTAINING.md)."
+              exit 1
+            fi
+            echo "No release key yet: signing with the debug key."
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          echo "RELEASE_KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+
+      - name: Build the release APK
+        id: build
+        env:
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          APP_VERSION_NAME: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          set -o pipefail
+          gradle assembleRelease 2>&1 | tee build.log
+
+      # Collects the useful error lines so they can be copied from the run's Summary page.
+      - name: Show build errors in the summary
+        if: failure() && steps.build.outcome == 'failure'
+        run: |
+          {
+            echo "## Build errors (copy everything in the box below)"
+            echo '```'
+            grep -E '^e: ' build.log | head -n 120 || true
+            grep -E -A 12 '^\* What went wrong' build.log | head -n 80 || true
+            grep -E 'AAPT: error|error: resource|ERROR:' build.log | head -n 40 || true
+            rules=app/build/outputs/mapping/release/missing_rules.txt
+            if [ -f "$rules" ]; then
+              echo "R8 suggests adding these lines to app/proguard-rules.pro:"
+              cat "$rules"
+            fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save the debug signing key
+        if: steps.keystore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: ${{ env.KEYSTORE_CACHE_KEY }}
+
+      - name: Name the APK
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk "wavtosheet-${{ github.run_number }}.apk"
+          # Decodes crash reports from this build (see the Decode crash report workflow).
+          cp app/build/outputs/mapping/release/mapping.txt "mapping-${{ github.run_number }}.txt"
+          zip -q -9 "mapping-${{ github.run_number }}.zip" "mapping-${{ github.run_number }}.txt"
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            cp app/build/outputs/apk/release/app-release.apk "wavtosheet-${{ github.ref_name }}.apk"
+          fi
+          ls -l *.apk
+
+      - name: Upload the APK as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wavtosheet-apk-${{ github.run_number }}
+          path: wavtosheet-${{ github.run_number }}.apk
+
+      # R8 can remove code that's only reached by reflection, JNI or JavaScript, which shows only
+      # when the app runs, so nothing is published until the APK has processed a song on an emulator.
+      - name: Make a test recording
+        run: python3 .github/scripts/make-test-wav.py smoke.wav 12
+
+      - name: Let the emulator use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Smoke test on an emulator
+        id: smoke
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          script: bash .github/scripts/smoke-test.sh wavtosheet-${{ github.run_number }}.apk mapping-${{ github.run_number }}.txt smoke.wav
+
+      - name: Keep the smoke test's screenshot and log
+        if: always() && steps.smoke.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-test-${{ github.run_number }}
+          path: |
+            smoke-test-screen.png
+            decoded.txt
+          if-no-files-found: ignore
+
+      - name: Publish a GitHub pre-release with the APK
+        if: github.ref_type == 'branch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: wavToSheet build ${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          files: |
+            wavtosheet-${{ github.run_number }}.apk
+            mapping-${{ github.run_number }}.zip
+          body: |
+            Development build ${{ github.run_number }} (version 0.1.${{ github.run_number }}) of commit ${{ github.sha }}.
+            Install: open this page on your Android phone (Android 12 or newer) and tap the .apk file, or run
+            `adb install -r wavtosheet-${{ github.run_number }}.apk` on a computer.
+
+      - name: Publish the official release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: wavToSheet ${{ github.ref_name }}
+          prerelease: false
+          generate_release_notes: true
+          files: |
+            wavtosheet-${{ github.ref_name }}.apk
+            mapping-${{ github.run_number }}.zip
+
+      - name: Run unit tests
+        id: tests
+        if: always() && steps.build.outcome == 'success'
+        run: |
+          set -o pipefail
+          gradle testDebugUnitTest 2>&1 | tee test.log
+
+      - name: Show test failures in the summary
+        if: failure() && steps.tests.outcome == 'failure'
+        run: |
+          {
+            echo "## Test failures (copy everything in the box below)"
+            echo '```'
+            grep -E -B 2 -A 8 'FAILED$|^e: ' test.log | head -n 120 || true
+            grep -E -A 12 '^\* What went wrong' test.log | head -n 40 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

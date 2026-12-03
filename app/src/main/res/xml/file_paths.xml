@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Sheet music and MIDI files shared to other apps. -->
+    <files-path name="songs" path="songs/" />
+    <!-- The app's own external folder: the CI smoke test opens a recording placed there. -->
+    <external-files-path name="external" path="." />
+</paths>

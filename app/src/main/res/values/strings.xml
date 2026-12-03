@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">wavToSheet</string>
+
+    <!-- Home -->
+    <string name="search_hint">Search songs</string>
+    <string name="action_clear_search">Clear search</string>
+    <string name="settings">Settings</string>
+    <string name="songs">Songs</string>
+    <string name="no_match">No songs match “%1$s”</string>
+    <string name="action_import">Import a song</string>
+    <string name="empty_title">No songs yet</string>
+    <string name="empty_text">Import a recording and get sheet music for every instrument. Everything happens on this phone.</string>
+    <string name="status_ready">Ready</string>
+    <string name="status_processing">Processing</string>
+    <string name="status_waiting">Waiting</string>
+    <string name="status_cancelled">Cancelled</string>
+    <string name="status_failed">Couldn\'t finish</string>
+    <string name="song_deleted">Song deleted</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_delete_song">Delete song</string>
+    <string name="action_delete_stems_size">Delete separated instruments (%1$s)</string>
+    <string name="failed_dialog_title">Couldn\'t finish</string>
+    <string name="cancelled_title">Cancelled</string>
+    <string name="action_try_again">Try again</string>
+    <plurals name="songs_waiting">
+        <item quantity="one">%d more song waiting</item>
+        <item quantity="other">%d more songs waiting</item>
+    </plurals>
+
+    <!-- Processing -->
+    <string name="processing_preparing">Getting ready</string>
+    <string name="stage_decode">Reading the file</string>
+    <string name="stage_separate">Separating instruments</string>
+    <string name="stage_analyze">Finding beats and notes</string>
+    <string name="stage_write">Writing parts</string>
+    <string name="percent">%1$d%%</string>
+    <string name="less_than_a_minute_left">less than a minute left</string>
+    <plurals name="minutes_left">
+        <item quantity="one">about %d minute left</item>
+        <item quantity="other">about %d minutes left</item>
+    </plurals>
+    <string name="action_cancel">Cancel</string>
+    <string name="channel_progress">Processing</string>
+    <string name="channel_progress_description">Progress while a song is turned into sheet music</string>
+    <string name="channel_done">Finished songs</string>
+    <string name="channel_done_description">When a song is ready, or couldn\'t be finished</string>
+    <string name="done_title">%1$s is ready</string>
+    <string name="done_text">Tap to see the parts.</string>
+    <string name="failed_title">Couldn\'t finish %1$s</string>
+    <string name="failed_text">Tap to see why and try again.</string>
+
+    <!-- Errors: what happened + what to do -->
+    <string name="error_cancelled">Processing was cancelled. Try again to start over.</string>
+    <string name="error_memory">The phone ran out of memory. Close other apps and try again, or try a shorter recording.</string>
+    <string name="error_unreadable">Can\'t read this file. Try a WAV, MP3, FLAC or M4A file.</string>
+    <string name="error_missing">The file isn\'t available anymore. Import it again.</string>
+    <string name="error_space">The phone is out of storage. Free some space, then try again.</string>
+    <string name="error_model">The separation model couldn\'t run on this phone. Try again; if it keeps happening, report a problem in Settings.</string>
+    <string name="error_interrupted">Processing stopped when the app was closed. Try again to start over.</string>
+    <string name="error_other">Something went wrong while processing. Try again; if it keeps happening, report a problem in Settings.</string>
+
+    <!-- Song -->
+    <string name="action_back">Back</string>
+    <string name="more_options">More options</string>
+    <string name="action_rename_song">Rename song</string>
+    <string name="action_rename_part">Rename part</string>
+    <string name="action_reanalyze">Analyze again</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_keep">Keep</string>
+    <string name="action_save">Save</string>
+    <string name="delete_song_title">Delete %1$s?</string>
+    <string name="delete_song_text">Its sheet music and separated instruments are removed from this phone. The original recording stays where it was.</string>
+    <string name="key_major">%1$s major</string>
+    <string name="key_minor">%1$s minor</string>
+    <string name="bpm">%1$d bpm</string>
+    <string name="processed_in">Processed in %1$s</string>
+    <string name="sections">Sections</string>
+    <string name="updating">Updating parts…</string>
+    <string name="updated">Parts up to date</string>
+    <string name="section_n">Section %1$s</string>
+    <string name="section_line">%1$s–%2$s · %3$d/%4$d · %5$d bpm</string>
+    <string name="parts">Parts</string>
+    <string name="no_parts">No notes were found in this recording.</string>
+    <string name="part_hidden">Hidden · %1$s</string>
+    <string name="part_options">Options for %1$s</string>
+    <string name="action_hide_part">Hide part</string>
+    <string name="action_show_part">Show part</string>
+    <plurals name="notes">
+        <item quantity="one">%d note</item>
+        <item quantity="other">%d notes</item>
+    </plurals>
+    <plurals name="hits">
+        <item quantity="one">%d hit</item>
+        <item quantity="other">%d hits</item>
+    </plurals>
+    <string name="share_section">Share</string>
+    <string name="full_score">Full score</string>
+    <string name="action_share">Share</string>
+    <string name="action_share_score">Full score (MusicXML)</string>
+    <string name="action_share_parts">Every part (MusicXML)</string>
+    <string name="action_share_midi">MIDI</string>
+
+    <!-- Section sheet -->
+    <string name="section_sheet_title">Section %1$s · %2$s–%3$s</string>
+    <string name="section_label">Label</string>
+    <string name="section_label_hint">Verse, chorus, solo…</string>
+    <string name="meter">Meter</string>
+    <string name="fewer_beats">Fewer beats per bar</string>
+    <string name="more_beats">More beats per bar</string>
+    <string name="tempo">Tempo</string>
+    <string name="tempo_half">Half</string>
+    <string name="tempo_double">Double</string>
+    <string name="downbeat">Downbeat</string>
+    <string name="downbeat_hint">Moves where bars start, one beat at a time.</string>
+    <string name="downbeat_earlier">Earlier</string>
+    <string name="downbeat_later">Later</string>
+    <string name="action_reset">Reset</string>
+    <string name="action_done">Done</string>
+
+    <!-- Sheet music -->
+    <string name="action_print">Print or save as PDF</string>
+    <string name="action_share_musicxml">Share MusicXML</string>
+    <string name="sheet_failed">Couldn\'t draw this part.</string>
+    <string name="action_retry">Retry</string>
+    <!-- Read by screen readers for each page; %1$d is the page, %2$d the page count. -->
+    <string name="page_label">Page %1$d of %2$d</string>
+
+    <!-- Settings -->
+    <string name="group_colors">Colors</string>
+    <string name="theme">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="pure_black">Pure black</string>
+    <string name="pure_black_summary">A black background in dark mode, for OLED screens</string>
+    <string name="dynamic_color">Dynamic color</string>
+    <string name="dynamic_color_summary">Colors from your wallpaper</string>
+    <string name="accent">Accent</string>
+    <string name="accent_summary">The app\'s main color</string>
+    <string name="accent_summary_dynamic">Picking a color turns dynamic color off</string>
+    <string name="accent_n">Accent color %1$d</string>
+    <string name="group_interface">Interface</string>
+    <string name="animations">Animations</string>
+    <string name="animations_summary">Motion when screens and items change. Off follows the calmer system setting too.</string>
+    <string name="group_processing">Processing</string>
+    <string name="speed_balanced">Balanced</string>
+    <string name="speed_balanced_summary">Uses 2 processor cores. The phone stays cooler.</string>
+    <string name="speed_fast">Fast</string>
+    <string name="speed_fast_summary">Uses 4 cores. Quicker, but the phone gets warmer and uses more battery.</string>
+    <string name="keep_stems">Keep separated instruments</string>
+    <string name="keep_stems_summary">Lets you analyze a song again after an update, in seconds. Uses about 18 MB per minute of song.</string>
+    <string name="group_storage">Storage</string>
+    <string name="space_used">Space used</string>
+    <string name="space_used_summary">%1$s on this phone</string>
+    <string name="delete_all_stems">Delete all separated instruments</string>
+    <string name="delete_all_stems_summary">Frees %1$s. Sheet music stays; songs can\'t be analyzed again without processing.</string>
+    <string name="delete_all_stems_title">Delete all separated instruments?</string>
+    <string name="delete_all_stems_text">This frees %1$s. Every song keeps its sheet music.</string>
+    <string name="group_performance">Performance</string>
+    <string name="performance_none">No timings yet</string>
+    <string name="performance_none_summary">After a song is processed, its stage times show here.</string>
+    <string name="performance_last">Last song: %1$s (%2$s)</string>
+    <string name="timing_decode">Reading the file: %1$s</string>
+    <string name="timing_separate">Separating instruments: %1$s</string>
+    <string name="timing_analyze">Finding beats and notes: %1$s</string>
+    <string name="timing_notate">Writing parts: %1$s</string>
+    <string name="group_about">About</string>
+    <string name="version">Version %1$s (build %2$d) · GPL-3.0-or-later</string>
+    <string name="source_code">Source code</string>
+    <string name="source_code_summary">github.com/Matan1212345/wavToSheet</string>
+    <string name="report_problem">Report a problem</string>
+    <string name="report_problem_summary">Opens a new issue on GitHub</string>
+    <string name="credits">Credits</string>
+    <string name="credits_summary">Demucs (MIT) separates the instruments. Verovio (LGPL-3.0) draws the sheet music. ONNX Runtime (MIT) runs the model. Icons from Material Icons (Apache-2.0).</string>
+    <string name="disclaimer_title">Check by ear</string>
+    <string name="disclaimer">Automatic transcriptions are a starting point. Check every part by ear.</string>
+
+    <!-- After a crash -->
+    <string name="crash_title">wavToSheet closed unexpectedly</string>
+    <string name="crash_text">The details stay on this phone unless you send them. Reporting opens a pre-filled issue on GitHub that you can review first.</string>
+    <string name="action_report">Report on GitHub</string>
+    <string name="action_copy_details">Copy details</string>
+</resources>
