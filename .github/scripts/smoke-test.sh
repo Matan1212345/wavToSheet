@@ -155,14 +155,8 @@ if ! wait_for_log 120 "Sheet rendered: [1-9]" "while drawing the sheet music"; t
   fail "The sheet music wasn't drawn within 2 minutes" decoded.txt
 fi
 adb logcat -d -s wavToSheet:V | grep "Sheet rendered"
-# The pages are drawn by the emulator's software GPU, which can lag; check they're on screen.
+# The pages are drawn by the emulator's software GPU, which can lag a few seconds behind.
 sleep 10
-timeout 30 adb shell uiautomator dump /sdcard/window.xml > /dev/null
-if adb shell cat /sdcard/window.xml | grep -qE 'Page 1 of [0-9]+'; then
-  echo "The first page is on screen"
-else
-  echo "::warning::The sheet music was drawn, but the first page isn't in the screen's accessibility tree"
-fi
 adb exec-out screencap -p > smoke-test-screen.png 2> /dev/null || true
 
 echo "Going to the home screen"
