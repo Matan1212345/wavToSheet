@@ -84,16 +84,46 @@ sleep 8
 check_no_crash "while opening"
 adb shell pidof "$pkg" > /dev/null || fail "wavToSheet isn't running after opening it"
 
-echo "Importing a test recording"
-dir=/sdcard/Android/data/$pkg/files
-adb shell mkdir -p "$dir"
-adb push "$wav" "$dir/smoke.wav" > /dev/null || fail "Couldn't copy the test recording to the emulator"
-adb shell am start -W -a android.intent.action.VIEW -d "file://$dir/smoke.wav" -t audio/wav -n "$pkg/.MainActivity"
-
-echo "Waiting for processing"
-if ! wait_for_log 900 "Song ready: " "while processing"; then
+# Imports the recording with "Open with" (am start arguments in "$@") and waits up to 15 minutes
+# for the pipeline. Returns 0 when the song is ready, 1 when the app reports an error.
+try_import() {
+  local how=$1
+  shift
+  echo "Importing the test recording ($how)"
+  adb logcat -c || true
+  adb shell am start -W -a android.intent.action.VIEW -t audio/wav "$@" -n "$pkg/.MainActivity"
+  local deadline=$((SECONDS + 900)) log
+  while [ "$SECONDS" -lt "$deadline" ]; do
+    check_no_crash "while processing"
+    log=$(adb logcat -d -s wavToSheet:V)
+    if echo "$log" | grep -q "Song ready: "; then return 0; fi
+    if echo "$log" | grep -q "Processing failed"; then
+      echo "$log" | grep -A 3 "Processing failed" | head -n 8
+      return 1
+    fi
+    sleep 5
+  done
   collect_diagnostics
   fail "The test recording wasn't processed within 15 minutes" decoded.txt
+}
+
+# Apps can't read files that adb puts in another app's folders, so the recording is offered two
+# ways: a world-readable file in /data/local/tmp, then a media store entry with a read grant.
+adb push "$wav" /data/local/tmp/wts-smoke.wav > /dev/null || fail "Couldn't copy the test recording to the emulator"
+adb shell chmod 644 /data/local/tmp/wts-smoke.wav
+if ! try_import "a file in /data/local/tmp" -d file:///data/local/tmp/wts-smoke.wav; then
+  adb push "$wav" /sdcard/Music/wts-smoke.wav > /dev/null || fail "Couldn't copy the test recording to the emulator"
+  sleep 3
+  id=$(adb shell content query --uri content://media/external/audio/media --projection _id \
+    --where "_display_name=\'wts-smoke.wav\'" | grep -oE '_id=[0-9]+' | head -n 1 | cut -d = -f 2)
+  if [ -z "$id" ]; then
+    collect_diagnostics
+    fail "The test recording isn't in the media store" decoded.txt
+  fi
+  if ! try_import "media store entry $id" -d "content://media/external/audio/media/$id" --grant-read-uri-permission; then
+    collect_diagnostics
+    fail "Processing the test recording failed" decoded.txt
+  fi
 fi
 line=$(adb logcat -d -s wavToSheet:V | grep -m 1 "Song ready: ")
 echo "$line"
