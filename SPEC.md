@@ -47,7 +47,7 @@ print dialog), MusicXML and MIDI. Nothing leaves the device.
 | D-15 | Stems are kept as mono 22.05 kHz 16-bit files, deletable | Re-analysis after an app update needs them; 4 minutes of song ≈ 63 MB |
 | D-16 | Signing: the release key from repository secrets; until they exist, a debug key cached in CI | The repo is public, so the key can't live in a cache long-term; the build workflow runs only on pushes to `main`, never on pull requests |
 | D-17 | Package `io.github.matan1212345.wavtosheet`, app name *wavToSheet* | Matches the repository |
-| D-18 | Native libraries for `arm64-v8a` and `x86_64` only | Separation would take too long on 32-bit phones; x86_64 runs the CI emulator smoke test; saves ~35 MB |
+| D-18 | Native libraries for `arm64-v8a` and `x86_64` only | Separation would take too long on 32-bit phones; x86_64 runs the CI emulator smoke test; the APK is 72 MB |
 | D-19 | The CI smoke test processes a generated 12-second recording through the whole shrunk pipeline and draws a part | R8 can break ONNX Runtime (JNI) and the viewer's JavaScript bridge only at run time |
 | D-20 | Keep stems on by default | Re-analysis after an app update takes seconds instead of minutes; the cost (~18 MB per minute of song) is stated in Settings and deletable |
 | D-21 | The song screen is tinted with a scheme generated from the song's color (DESIGN-PHILOSOPHY §2.2, in CIELAB) | "Content tints the hero"; the generator is unit-tested for contrast |
@@ -76,6 +76,7 @@ print dialog), MusicXML and MIDI. Nothing leaves the device.
 |---|---|
 | Decode | 3.0 s |
 | Separate (4 threads) | 192.8 s |
+| Smoke test on the CI emulator (12 s test recording, whole pipeline) | 38 s |
 | Analyze | 24 s |
 
 | Section | Found | By ear (reference parts) |
@@ -92,7 +93,7 @@ The section sheet fixes the rest (tempo ÷2, meter 13/8, downbeat) in a few taps
 
 ## Next steps
 
-1. Owner installs build 1, imports a short song, then Starless; reports timings and problems.
+1. Owner creates the release signing key, installs the next build, imports a short song, then Starless; reports timings and problems.
 2. Round 2 options: band arrangement, direct PDF, polyphonic keys/guitar, Hebrew UI, stems export.
 
 ## Glossary
