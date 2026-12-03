@@ -46,6 +46,8 @@ class ProcessingService : Service() {
     @Volatile private var current: String? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var lastNotified = 0L
+    private var lastLoggedStage: Stage? = null
+    private var lastLoggedTenth = -1
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -173,6 +175,12 @@ class ProcessingService : Service() {
     private fun report(id: String, title: String, p: Progress, t0: Long) {
         val overall = p.overall
         val elapsed = (SystemClock.elapsedRealtime() - t0) / 1000.0
+        val tenth = (overall * 10).toInt()
+        if (p.stage != lastLoggedStage || tenth != lastLoggedTenth) {
+            Log.i(TAG, "Progress: ${p.stage.name.lowercase()} ${(overall * 100).toInt()}% after ${elapsed.toInt()} s")
+            lastLoggedStage = p.stage
+            lastLoggedTenth = tenth
+        }
         // The estimate starts once separation has run a little, when its pace is known.
         val left = if (p.stage == Stage.SEPARATE && p.fraction > 0.05 || p.stage == Stage.ANALYZE) {
             (elapsed * (1 - overall) / overall).toLong()

@@ -211,7 +211,8 @@ jobs:
           target: google_apis
           arch: x86_64
           cores: 4
-          ram-size: 4096M
+          # Separation needs about 2 GB on top of Android itself; GitHub's runners have 16 GB.
+          ram-size: 6144M
           disable-animations: true
           script: bash .github/scripts/smoke-test.sh wavtosheet-${{ github.run_number }}.apk mapping-${{ github.run_number }}.txt smoke.wav
 

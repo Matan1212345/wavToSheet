@@ -14,7 +14,7 @@
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
 | Separation too slow on older phones | Medium | Users wait 20+ min | Measured stage timings shown; Fast setting; the work continues with the screen off |
-| Out of memory on long songs | Low | Crash | Streamed separation, pinned ORT buffers, one stem at a time in analysis |
+| Out of memory (phones with 4 GB or less) | Medium | The system stops the app | Blocked attention, no ORT arena: 1.9 GB peak (was 4.7 GB), independent of song length; streamed separation; analysis of a 12-minute song fits a 192 MB heap. Next: find the remaining 1.5 GB of convolution scratch |
 | Beat tracking locks to half or double tempo | High | Wrong bar lengths | Section edits ×2 / ÷2; meter detection from the bar cycle |
 | Odd meters and pickups missed | Medium | Misaligned bars | Cycle-based meter; downbeat shift; pickups from leading beats |
 | Verovio renders some MusicXML oddly | Medium | Ugly pages | Checked with Verovio in a headless browser before each push |

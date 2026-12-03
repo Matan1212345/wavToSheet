@@ -35,9 +35,19 @@ decode() {
 
 check_no_crash() {
   adb logcat -d -b crash > crash.txt
-  if grep -q "Process: $pkg" crash.txt; then
+  # Java crashes name the process; native crashes (ONNX Runtime) name it between >>> <<<.
+  if grep -qE "Process: $pkg|>>> $pkg <<<" crash.txt; then
     decode crash.txt
     fail "wavToSheet crashed $1" decoded.txt
+  fi
+}
+
+# The system stops apps that use too much memory without a crash report.
+check_still_running() {
+  if ! adb shell pidof "$pkg" > /dev/null; then
+    adb logcat -d -b main,system,crash | grep -iE "$pkg|lowmemorykiller|lmkd|Killing" | tail -n 80 > died.txt
+    decode died.txt
+    fail "wavToSheet stopped $1 (no crash report: probably out of memory)" decoded.txt
   fi
 }
 
@@ -101,6 +111,7 @@ try_import() {
       echo "$log" | grep -A 3 "Processing failed" | head -n 8
       return 1
     fi
+    check_still_running "while processing"
     sleep 5
   done
   collect_diagnostics

@@ -24,7 +24,7 @@ the phone: no account, no upload, no internet permission.
 
 ## Install
 
-Android 12 or newer, on a 64-bit phone (nearly all phones since 2019).
+Android 12 or newer, on a 64-bit phone with 6 GB of memory or more (separation needs about 2 GB).
 
 - **On the phone:** open the [latest release](https://github.com/Matan1212345/wavToSheet/releases) and tap the `.apk` file. Android asks to allow installs from your browser, and Play Protect may ask you to confirm (*Install anyway*).
 - **Updates:** install [Obtainium](https://github.com/ImranR98/Obtainium), add this repository and turn on *Include prereleases*.

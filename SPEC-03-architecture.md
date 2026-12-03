@@ -65,6 +65,7 @@ A unit test fails if any file under `core/` imports `android.*` (D-12). The same
 - `apply_model` split: segments of 343,980 samples (7.8 s), stride 75%, triangular weights, the last segment padded with real context like `TensorChunk.padded`; outputs center-trimmed. Finished samples are flushed after each segment, so memory stays flat (accumulators ≈ 16 MB; ORT tensors are pre-allocated direct buffers reused for every segment through `OrtSession.run(inputs, pinnedOutputs)`, ≈ 100 MB native).
 - The model asset is stored uncompressed and memory-mapped (`AssetFileDescriptor` → `FileChannel.map`) into `OrtEnvironment.createSession(ByteBuffer, options)`.
 - Threads: 2 (Balanced) or 4 (Fast). No random shifts (Demucs `shifts = 0`), so runs repeat exactly.
+- **Memory:** the export computes attention one head and 448 queries at a time (a full self-attention score matrix is 220 MB, twice), and the session runs without ONNX Runtime's memory arena and memory-pattern planning, at the *extended* optimization level. Measured peak of the whole pipeline on a desktop: 4.7 GB before, **1.9 GB** after, same output and speed. Phones need about 2 GB free (6 GB of RAM or more).
 - Measured on a desktop CPU: 1.0–1.4 s per segment; a phone is expected at 4–10 s → a 4-minute song in 3–6 minutes.
 
 ## 3. Analysis (all at 22.05 kHz mono)

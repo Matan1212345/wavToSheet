@@ -57,11 +57,19 @@ class DemucsSeparator private constructor(
             return DemucsSeparator(env, options, env.createSession(model, options))
         }
 
+        /**
+         * No memory arena and no memory-pattern planning: with them ONNX Runtime keeps every
+         * intermediate buffer of a segment and peaks at several GB; without them a segment needs
+         * about 1.5 GB (measured, SPEC-03 §2). Extended optimizations are as fast as "all" here
+         * and use less memory.
+         */
         private fun options(threads: Int): OrtSession.SessionOptions {
             val o = OrtSession.SessionOptions()
             o.setIntraOpNumThreads(threads)
             o.setInterOpNumThreads(1)
-            o.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+            o.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.EXTENDED_OPT)
+            o.setCPUArenaAllocator(false)
+            o.setMemoryPatternOptimization(false)
             return o
         }
 

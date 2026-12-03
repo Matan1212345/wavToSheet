@@ -16,6 +16,7 @@ Usage:
 import argparse
 import hashlib
 import json
+import math
 import os
 import sys
 import tempfile
@@ -23,6 +24,7 @@ import time
 
 import numpy as np
 import torch
+import torch.nn.functional as F
 from einops import rearrange
 from torch import nn
 
@@ -32,6 +34,26 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import demucs_ref as ref  # noqa: E402
 
 MODEL_NAME = "htdemucs_6s"
+
+# Attention is exported one head and this many queries at a time. The full score matrix of a
+# self-attention layer is 8 x 2688 x 2688 floats (220 MB, twice: scores and softmax); in blocks the
+# same math needs a few MB, which keeps the app's peak memory low enough for phones (SPEC-03 §2).
+QUERY_BLOCK = 448
+
+
+def blocked_attention(query, key, value, attn_mask=None, dropout_p=0.0, is_causal=False, scale=None, **kwargs):
+    """scaled_dot_product_attention, computed per head and per block of queries."""
+    assert attn_mask is None and not is_causal and dropout_p == 0.0, "htdemucs_6s uses plain attention"
+    s = scale if scale is not None else 1.0 / math.sqrt(query.shape[-1])
+    heads = []
+    for h in range(query.shape[1]):
+        q = query[:, h:h + 1] * s
+        kt = key[:, h:h + 1].transpose(-2, -1)
+        v = value[:, h:h + 1]
+        rows = [torch.softmax(q[..., a:a + QUERY_BLOCK, :] @ kt, dim=-1) @ v
+                for a in range(0, query.shape[-2], QUERY_BLOCK)]
+        heads.append(torch.cat(rows, dim=-2))
+    return torch.cat(heads, dim=1)
 
 
 class Core(nn.Module):
@@ -152,10 +174,15 @@ def main():
     core = Core(m).eval()
     tmp = os.path.join(tempfile.mkdtemp(), "fp32.onnx")
     t0 = time.time()
-    with torch.no_grad():
-        torch.onnx.export(core, (mag, mix), tmp, input_names=["mag", "mix"],
-                          output_names=["spec", "wave"], opset_version=17, dynamo=False,
-                          do_constant_folding=True)
+    plain_attention = F.scaled_dot_product_attention
+    F.scaled_dot_product_attention = blocked_attention
+    try:
+        with torch.no_grad():
+            torch.onnx.export(core, (mag, mix), tmp, input_names=["mag", "mix"],
+                              output_names=["spec", "wave"], opset_version=17, dynamo=False,
+                              do_constant_folding=True)
+    finally:
+        F.scaled_dot_product_attention = plain_attention
     from onnxruntime.quantization import QuantType, quantize_dynamic
     quantize_dynamic(tmp, args.out, op_types_to_quantize=["MatMul"], weight_type=QuantType.QInt8)
     sha = hashlib.sha256(open(args.out, "rb").read()).hexdigest()
