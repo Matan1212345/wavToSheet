@@ -30,7 +30,7 @@ Android 12 or newer, on a 64-bit phone with 6 GB of memory or more (separation n
 - **Updates:** install [Obtainium](https://github.com/ImranR98/Obtainium), add this repository and turn on *Include prereleases*.
 - **From a computer** (needs Android's platform tools): `adb install -r wavtosheet-<number>.apk`.
 
-The APK is about 72 MB, mostly the separation model and ONNX Runtime.
+The APK is about 146 MB: the separation model (64 MB) and ONNX Runtime are stored uncompressed so they load fast.
 
 ## How long it takes
 

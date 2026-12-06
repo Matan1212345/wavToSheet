@@ -47,11 +47,12 @@ print dialog), MusicXML and MIDI. Nothing leaves the device.
 | D-15 | Stems are kept as mono 22.05 kHz 16-bit files, deletable | Re-analysis after an app update needs them; 4 minutes of song ≈ 63 MB |
 | D-16 | Signing: the release key from repository secrets; until they exist, a debug key cached in CI | The repo is public, so the key can't live in a cache long-term; the build workflow runs only on pushes to `main`, never on pull requests |
 | D-17 | Package `io.github.matan1212345.wavtosheet`, app name *wavToSheet* | Matches the repository |
-| D-18 | Native libraries for `arm64-v8a` and `x86_64` only | Separation would take too long on 32-bit phones; x86_64 runs the CI emulator smoke test; the APK is 72 MB |
+| D-18 | Native libraries for `arm64-v8a` and `x86_64` only | Separation would take too long on 32-bit phones; x86_64 runs the CI emulator smoke test; the APK is 146 MB (the model and native libraries are stored uncompressed) |
 | D-19 | The CI smoke test processes a generated 12-second recording through the whole shrunk pipeline and draws a part | R8 can break ONNX Runtime (JNI) and the viewer's JavaScript bridge only at run time |
 | D-20 | Keep stems on by default | Re-analysis after an app update takes seconds instead of minutes; the cost (~18 MB per minute of song) is stated in Settings and deletable |
 | D-21 | The song screen is tinted with a scheme generated from the song's color (DESIGN-PHILOSOPHY §2.2, in CIELAB) | "Content tints the hero"; the generator is unit-tested for contrast |
 | D-22 | Attention exported in blocks (per head, 448 queries); ONNX Runtime without memory arena or memory patterns | Build 2's smoke test showed the app silently killed: the pipeline peaked at 4.7 GB. Now 1.9 GB, same output (checked against PyTorch) and speed |
+| D-23 | CI frees disk space and gives the emulator a 4 GB disk | Build 5 couldn't start the emulator: the runner had 6.7 GB free and the default data partition needs 7.4 GB |
 
 ## Implementation notes: first build (0.1)
 

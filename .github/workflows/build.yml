@@ -197,6 +197,16 @@ jobs:
       - name: Make a test recording
         run: python3 .github/scripts/make-test-wav.py smoke.wav 12
 
+      # The emulator's data partition needs several GB; runners sometimes have less free
+      # (build 5 failed with 6.7 GB free). The APK is already built, so these preinstalled
+      # tools aren't needed anymore.
+      - name: Free disk space for the emulator
+        run: |
+          df -h / | tail -n 1
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost \
+            "$AGENT_TOOLSDIRECTORY/CodeQL" /usr/local/lib/android/sdk/ndk || true
+          df -h / | tail -n 1
+
       - name: Let the emulator use hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -213,6 +223,8 @@ jobs:
           cores: 4
           # Separation needs about 2 GB on top of Android itself; GitHub's runners have 16 GB.
           ram-size: 6144M
+          # The test needs little space: the APK and one short song.
+          disk-size: 4096M
           disable-animations: true
           script: bash .github/scripts/smoke-test.sh wavtosheet-${{ github.run_number }}.apk mapping-${{ github.run_number }}.txt smoke.wav
 
