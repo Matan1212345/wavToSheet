@@ -233,7 +233,8 @@ jobs:
       - name: Keep the Android 14 screenshot apart
         if: always() && steps.smoke.outcome != 'skipped'
         run: |
-          rm -rf ~/.android/avd/test.avd
+          # Frees the first emulator's disk (both its folder and its .ini, or avdmanager gets confused).
+          rm -rf ~/.android/avd/test.avd ~/.android/avd/test.ini
           for f in smoke-test-screen.png decoded.txt; do
             if [ -f "$f" ]; then mv "$f" "api34-$f"; fi
           done
@@ -245,6 +246,7 @@ jobs:
           api-level: "37.0"
           target: google_apis
           arch: x86_64
+          avd-name: api37
           cores: 4
           ram-size: 6144M
           disk-size: 4096M
