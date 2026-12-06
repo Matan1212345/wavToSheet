@@ -124,7 +124,10 @@ adb push "$wav" /data/local/tmp/wts-smoke.wav > /dev/null || fail "Couldn't copy
 adb shell chmod 644 /data/local/tmp/wts-smoke.wav
 if ! try_import "a file in /data/local/tmp" -d file:///data/local/tmp/wts-smoke.wav; then
   adb push "$wav" /sdcard/Music/wts-smoke.wav > /dev/null || fail "Couldn't copy the test recording to the emulator"
-  sleep 3
+  # Files pushed by adb aren't indexed by the media store on their own.
+  adb shell content call --uri content://media --method scan_file --arg /sdcard/Music/wts-smoke.wav > /dev/null 2>&1 || true
+  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Music/wts-smoke.wav > /dev/null 2>&1 || true
+  sleep 5
   id=$(adb shell content query --uri content://media/external/audio/media --projection _id \
     --where "_display_name=\'wts-smoke.wav\'" | grep -oE '_id=[0-9]+' | head -n 1 | cut -d = -f 2)
   if [ -z "$id" ]; then

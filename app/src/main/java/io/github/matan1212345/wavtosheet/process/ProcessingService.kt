@@ -69,9 +69,10 @@ class ProcessingService : Service() {
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
-        // Android 15+ limits these services to 6 hours a day; stop cleanly instead of being stopped.
+        // Android 15+ limits these services to 6 hours a day and expects stopSelf() within seconds.
         current?.let { cancelled.add(it) }
         synchronized(this) { pending.keys.forEach { cancelled.add(it) } }
+        stopSelf()
     }
 
     override fun onDestroy() {
@@ -88,7 +89,9 @@ class ProcessingService : Service() {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
         }
         val job = ProcessingState.job.value
-        ServiceCompat.startForeground(this, NOTIFICATION_PROGRESS, progressNotification(job, job?.songId), type)
+        // Not ServiceCompat.startForeground: it masks the type to those known in Android 14, which
+        // turns mediaProcessing (Android 15+) into "none", and Android then refuses to start.
+        startForeground(NOTIFICATION_PROGRESS, progressNotification(job, job?.songId), type)
     }
 
     private fun enqueue(id: String, reanalyze: Boolean) {

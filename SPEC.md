@@ -53,6 +53,7 @@ print dialog), MusicXML and MIDI. Nothing leaves the device.
 | D-21 | The song screen is tinted with a scheme generated from the song's color (DESIGN-PHILOSOPHY §2.2, in CIELAB) | "Content tints the hero"; the generator is unit-tested for contrast |
 | D-22 | Attention exported in blocks (per head, 448 queries); ONNX Runtime without memory arena or memory patterns | Build 2's smoke test showed the app silently killed: the pipeline peaked at 4.7 GB. Now 1.9 GB, same output (checked against PyTorch) and speed |
 | D-23 | CI frees disk space and gives the emulator a 4 GB disk | Build 5 couldn't start the emulator: the runner had 6.7 GB free and the default data partition needs 7.4 GB |
+| D-24 | `Service.startForeground` called directly, not through `ServiceCompat`; the smoke test also runs on Android 17 | Build 6 crashed on import on Android 17: `ServiceCompat` (core 1.19) masks the type to Android 14's types, so mediaProcessing became "none". The Android 14 emulator only exercised dataSync |
 
 ## Implementation notes: first build (0.1)
 
