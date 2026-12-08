@@ -284,8 +284,39 @@ fun SongScreen(app: WavToSheetApp, songId: String, onBack: () -> Unit, onOpenPar
                             }
                         }
                     } else {
-                        item(key = "listen") { ListenCard(audio, hasStems) }
+                        item(key = "parts") {
+                            GroupLabel(stringResource(R.string.parts))
+                            val parts = s.parts
+                            if (parts.isEmpty()) {
+                                Text(
+                                    stringResource(R.string.no_parts),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 32.dp),
+                                )
+                            }
+                            Group(parts.size) { i, shape ->
+                                val p = parts[i]
+                                val hidden = edits.parts[p.id]?.hidden == true
+                                PartRow(
+                                    name = p.name,
+                                    drums = p.kind == PartKind.DRUMS,
+                                    count = p.noteCount,
+                                    hidden = hidden,
+                                    shape = shape,
+                                    midiPlaying = audio.midiFile == "${p.id}.mid",
+                                    onPlayMidi = { audio.playMidi("${p.id}.mid", p.name) },
+                                    onOpen = { onOpenPart(p.id) },
+                                    onRename = { renaming = p.id },
+                                    onToggleHidden = {
+                                        val e = edits.parts[p.id] ?: PartEdit()
+                                        saveEdits(edits.copy(parts = edits.parts + (p.id to e.copy(hidden = !hidden))))
+                                    },
+                                )
+                            }
+                        }
                         item(key = "midi") { MidiCard(audio, stringResource(R.string.full_score)) }
+                        item(key = "listen") { ListenCard(audio, hasStems) }
                         item(key = "download") {
                             DownloadCard(Downloads.displayPath(Downloads.folderFor(info.title)), hasStems, saving) { save(it) }
                         }
@@ -327,37 +358,6 @@ fun SongScreen(app: WavToSheetApp, songId: String, onBack: () -> Unit, onOpenPar
                                         .clip(shape)
                                         .semantics(mergeDescendants = true) { }
                                         .clickable { editing = sec.index },
-                                )
-                            }
-                        }
-                        item(key = "parts") {
-                            GroupLabel(stringResource(R.string.parts))
-                            val parts = s.parts
-                            if (parts.isEmpty()) {
-                                Text(
-                                    stringResource(R.string.no_parts),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 32.dp),
-                                )
-                            }
-                            Group(parts.size) { i, shape ->
-                                val p = parts[i]
-                                val hidden = edits.parts[p.id]?.hidden == true
-                                PartRow(
-                                    name = p.name,
-                                    drums = p.kind == PartKind.DRUMS,
-                                    count = p.noteCount,
-                                    hidden = hidden,
-                                    shape = shape,
-                                    midiPlaying = audio.midiFile == "${p.id}.mid",
-                                    onPlayMidi = { audio.playMidi("${p.id}.mid", p.name) },
-                                    onOpen = { onOpenPart(p.id) },
-                                    onRename = { renaming = p.id },
-                                    onToggleHidden = {
-                                        val e = edits.parts[p.id] ?: PartEdit()
-                                        saveEdits(edits.copy(parts = edits.parts + (p.id to e.copy(hidden = !hidden))))
-                                    },
                                 )
                             }
                         }
