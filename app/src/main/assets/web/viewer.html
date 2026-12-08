@@ -26,10 +26,54 @@
   "use strict";
   const params = new URLSearchParams(location.search);
   const bridge = window.Android || { rendered() {}, failed(m) { console.log(m); } };
+  const exporter = window.Exporter || { exportPage() {}, exportDone() {}, exportFailed(m) { console.log(m); } };
 
   function fail(e) {
     bridge.failed(String(e && e.message ? e.message : e));
   }
+
+  // Each drawn page as a white A4 PNG at about 200 dpi, sent to the app, which makes the PDF.
+  window.exportPages = async function () {
+    try {
+      const W = 1654, H = 2339;
+      const svgs = Array.from(document.querySelectorAll("#pages .page > svg"));
+      if (svgs.length === 0) throw new Error("No pages to save");
+      for (let i = 0; i < svgs.length; i++) {
+        const svg = svgs[i].cloneNode(true);
+        if (!svg.getAttribute("viewBox")) {
+          const w = parseFloat(svg.getAttribute("width")) || 2100;
+          const h = parseFloat(svg.getAttribute("height")) || 2970;
+          svg.setAttribute("viewBox", "0 0 " + w + " " + h);
+        }
+        svg.setAttribute("width", W);
+        svg.setAttribute("height", H);
+        svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+        svg.setAttribute("xmlns:xlink", "http://www.w3.org/1999/xlink");
+        const text = new XMLSerializer().serializeToString(svg);
+        const url = URL.createObjectURL(new Blob([text], { type: "image/svg+xml" }));
+        const img = new Image();
+        await new Promise((resolve, reject) => {
+          img.onload = resolve;
+          img.onerror = () => reject(new Error("Page " + (i + 1) + " couldn't be drawn"));
+          img.src = url;
+        });
+        const canvas = document.createElement("canvas");
+        canvas.width = W;
+        canvas.height = H;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, W, H);
+        ctx.drawImage(img, 0, 0, W, H);
+        URL.revokeObjectURL(url);
+        const data = canvas.toDataURL("image/png");
+        exporter.exportPage(i, svgs.length, data.substring(data.indexOf(",") + 1));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+      exporter.exportDone(svgs.length);
+    } catch (e) {
+      exporter.exportFailed(String(e && e.message ? e.message : e));
+    }
+  };
 
   verovio.module.onRuntimeInitialized = async () => {
     try {
@@ -58,6 +102,7 @@
         await new Promise((resolve) => setTimeout(resolve, 0));
       }
       bridge.rendered(count);
+      if (params.get("export") === "1") await window.exportPages();
     } catch (e) {
       fail(e);
     }

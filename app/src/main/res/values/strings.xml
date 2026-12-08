@@ -181,4 +181,41 @@
     <string name="crash_text">The details stay on this phone unless you send them. Reporting opens a pre-filled issue on GitHub that you can review first.</string>
     <string name="action_report">Report on GitHub</string>
     <string name="action_copy_details">Copy details</string>
-</resources>
+    <!-- Listen and download (song screen) -->
+    <string name="listen_section">Listen</string>
+    <string name="listen_hint">Tap Solo to hear one instrument alone, or switch instruments on and off to practise along.</string>
+    <string name="listen_no_stems">The separated audio of this song was deleted to save space. Import the song again to hear each instrument.</string>
+    <string name="listen_failed">Couldn\'t play the audio.</string>
+    <string name="action_play">Play</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_solo">Solo</string>
+    <string name="action_original">Original</string>
+    <string name="action_all_instruments">All instruments</string>
+    <string name="track_original">Original recording</string>
+    <string name="stem_drums">Drums</string>
+    <string name="stem_bass">Bass</string>
+    <string name="stem_vocals">Vocals</string>
+    <string name="stem_guitar">Guitar</string>
+    <string name="stem_piano">Piano and keys</string>
+    <string name="stem_other">Other (strings, winds, synths)</string>
+    <string name="stem_on">On</string>
+    <string name="stem_off">Off</string>
+    <string name="midi_section">Hear the sheet music (MIDI)</string>
+    <string name="action_play_midi">Play full score</string>
+    <string name="action_play_part_midi">Play %1$s as MIDI</string>
+    <string name="action_stop_midi">Stop MIDI</string>
+    <string name="midi_playing">Playing MIDI: %1$s</string>
+    <string name="midi_failed">This phone couldn\'t play the MIDI file.</string>
+    <string name="download_section">Download</string>
+    <string name="download_hint">Files are saved to %1$s on this phone.</string>
+    <string name="action_save_pdfs">Sheet music (PDF)</string>
+    <string name="action_save_midi">MIDI files</string>
+    <string name="action_save_audio">Each instrument\'s audio (WAV)</string>
+    <string name="action_save_pdf">Save PDF to Downloads</string>
+    <string name="saving_n_of_m">Saving %1$s (%2$d of %3$d)…</string>
+    <plurals name="saved_files">
+        <item quantity="one">Saved %1$d file to %2$s</item>
+        <item quantity="other">Saved %1$d files to %2$s</item>
+    </plurals>
+    <string name="save_failed">Couldn\'t save: %1$s</string></resources>

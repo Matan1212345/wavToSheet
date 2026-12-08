@@ -13,6 +13,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,12 +45,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.webkit.WebViewAssetLoader
 import io.github.matan1212345.wavtosheet.R
 import io.github.matan1212345.wavtosheet.WavToSheetApp
+import io.github.matan1212345.wavtosheet.export.Downloads
+import io.github.matan1212345.wavtosheet.export.PageCollector
+import io.github.matan1212345.wavtosheet.export.PdfPages
+import io.github.matan1212345.wavtosheet.play.MidiPlayer
 import io.github.matan1212345.wavtosheet.ui.components.AppIcon
 import io.github.matan1212345.wavtosheet.ui.components.Share
 import io.github.matan1212345.wavtosheet.ui.song.shareFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import java.io.File
 
 private const val TAG = "wavToSheet"
 private const val HOST = "https://appassets.androidplatform.net"
@@ -80,6 +87,14 @@ fun SheetScreen(app: WavToSheetApp, songId: String, partId: String, onBack: () -
         partName = withContext(Dispatchers.IO) { app.songs.score(songId)?.parts?.firstOrNull { it.id == partId }?.name } ?: partId
     }
     val pageLabel = stringResource(R.string.page_label)
+    val collector = remember { PageCollector() }
+    var savingPdf by remember { mutableStateOf(false) }
+    val midi = remember { MidiPlayer() }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    var midiPlaying by remember { mutableStateOf(false) }
+    DisposableEffect(midi) {
+        onDispose { midi.close() }
+    }
 
     val webView = remember {
         val main = Handler(Looper.getMainLooper())
@@ -122,6 +137,7 @@ fun SheetScreen(app: WavToSheetApp, songId: String, partId: String, onBack: () -
                     main.post { state = ViewerState.Failed }
                 }
             }, "Android")
+            addJavascriptInterface(collector, "Exporter")
         }
     }
     DisposableEffect(webView) {
@@ -142,6 +158,56 @@ fun SheetScreen(app: WavToSheetApp, songId: String, partId: String, onBack: () -
                     IconButton(onClick = onBack) { AppIcon(R.drawable.ic_back, stringResource(R.string.action_back), tint = MaterialTheme.colorScheme.onSurface) }
                 },
                 actions = {
+                    IconButton(onClick = {
+                        if (midiPlaying) {
+                            midi.stop()
+                            midiPlaying = false
+                        } else {
+                            try {
+                                midi.play(File(app.songs.files(songId).outDir, "$partId.mid")) { mainHandler.post { midiPlaying = false } }
+                                midiPlaying = true
+                            } catch (e: Exception) {
+                                Log.w(TAG, "MIDI failed", e)
+                                Toast.makeText(context, R.string.midi_failed, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }) {
+                        AppIcon(
+                            if (midiPlaying) R.drawable.ic_stop else R.drawable.ic_play,
+                            stringResource(if (midiPlaying) R.string.action_stop_midi else R.string.action_play_part_midi, partName),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            savingPdf = true
+                            scope.launch {
+                                try {
+                                    val done = collector.begin()
+                                    webView.evaluateJavascript("exportPages()", null)
+                                    val pngs = withTimeout(180_000) { done.await() }
+                                    val folder = Downloads.folderFor(title)
+                                    val name = Downloads.safeName("$title - $partName") + ".pdf"
+                                    withContext(Dispatchers.IO) {
+                                        Downloads.save(context, folder, name, "application/pdf") { PdfPages.write(pngs, it) }
+                                    }
+                                    val msg = context.resources.getQuantityString(R.plurals.saved_files, 1, 1, Downloads.displayPath(folder))
+                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    Log.w(TAG, "PDF failed", e)
+                                    Toast.makeText(context, context.getString(R.string.save_failed, e.message ?: e.javaClass.simpleName), Toast.LENGTH_LONG).show()
+                                } finally {
+                                    savingPdf = false
+                                }
+                            }
+                        },
+                        enabled = state is ViewerState.Ready && !savingPdf,
+                    ) {
+                        if (savingPdf) CircularProgressIndicator(Modifier.padding(12.dp), strokeWidth = 2.dp)
+                        else AppIcon(R.drawable.ic_download, stringResource(R.string.action_save_pdf), tint = MaterialTheme.colorScheme.onSurface)
+                    }
                     IconButton(
                         onClick = {
                             val job = "$title - $partName"

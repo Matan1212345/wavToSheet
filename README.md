@@ -18,6 +18,8 @@ the phone: no account, no upload, no internet permission.
 - **Sections with rehearsal marks and timestamps** ("B · 0:27"), tempo marks, and odd meters such as 13/4 and 13/8.
 - **Fix what the analysis got wrong:** per section, change the meter, halve or double the tempo, move the downbeat, add a label. Parts are rewritten in about a second.
 - **Read, print and share:** sheet music on screen with pinch to zoom; *Print or save as PDF*; MusicXML (opens in MuseScore, Sibelius, Finale, Dorico) and MIDI for every part and the full score.
+- **Listen:** play the original or any separated instrument alone (*Solo*), or switch instruments on and off to practise along; play every part, or the full score, as MIDI.
+- **Download in one tap:** PDFs, MIDI files or each instrument's audio (WAV) go straight to *Download/wavToSheet/<song>* on the phone.
 - **Works in the background** with a progress notification, and keeps going with the screen off.
 - **Deterministic:** the same recording and app version always give the same result.
 - Material 3 design: dynamic color or an accent color, light, dark and pure black, large text and screen readers.

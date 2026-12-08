@@ -1,6 +1,8 @@
 package io.github.matan1212345.wavtosheet.ui.song
 
 import android.content.Context
+import android.util.Log
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +37,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -45,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -54,6 +58,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.matan1212345.wavtosheet.R
 import io.github.matan1212345.wavtosheet.WavToSheetApp
@@ -63,6 +71,10 @@ import io.github.matan1212345.wavtosheet.core.model.PartEdit
 import io.github.matan1212345.wavtosheet.core.model.SectionEdit
 import io.github.matan1212345.wavtosheet.core.notate.PartKind
 import io.github.matan1212345.wavtosheet.core.notate.Score
+import io.github.matan1212345.wavtosheet.core.separate.DemucsSeparator
+import io.github.matan1212345.wavtosheet.export.Downloads
+import io.github.matan1212345.wavtosheet.export.SheetExporter
+import io.github.matan1212345.wavtosheet.export.Wav
 import io.github.matan1212345.wavtosheet.process.ProcessingService
 import io.github.matan1212345.wavtosheet.ui.components.AppIcon
 import io.github.matan1212345.wavtosheet.ui.components.Format
@@ -77,6 +89,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.coroutines.cancellation.CancellationException
 
 /** Edits are written and parts rewritten one at a time, in order. */
 private val editWriter = Dispatchers.IO.limitedParallelism(1)
@@ -105,6 +118,75 @@ fun SongScreen(app: WavToSheetApp, songId: String, onBack: () -> Unit, onOpenPar
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<String?>(null) } // "song" or a part id
     var confirmDelete by remember { mutableStateOf(false) }
+    val audio = remember(songId) { SongAudio(context, app.songs.files(songId)) }
+    var exporter by remember { mutableStateOf<SheetExporter?>(null) }
+    var saving by remember { mutableStateOf<String?>(null) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, audio) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) audio.pauseAll() }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            audio.release()
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose { exporter?.destroy() }
+    }
+    LaunchedEffect(hasStems) {
+        if (!hasStems) audio.closeMixer()
+    }
+
+    /** Saves PDFs, MIDI files or each instrument's audio to Download/wavToSheet/<song>/. */
+    fun save(kind: SaveKind) {
+        val sc = score ?: return
+        if (saving != null) return
+        val folder = Downloads.folderFor(info.title)
+        val base = Downloads.safeName(info.title).ifBlank { "Song" }
+        val f = app.songs.files(songId)
+        scope.launch {
+            var n = 0
+            try {
+                if (kind == SaveKind.AUDIO) {
+                    val tracks = listOf(SongAudio.ORIGINAL) + DemucsSeparator.SOURCES
+                    tracks.forEachIndexed { i, t ->
+                        val label = SongAudio.label(context, t)
+                        saving = context.getString(R.string.saving_n_of_m, label, i + 1, tracks.size)
+                        val pcm = if (t == SongAudio.ORIGINAL) f.mix else f.stem(t)
+                        if (pcm.exists()) {
+                            withContext(Dispatchers.IO) {
+                                Downloads.save(context, folder, "$base - ${Downloads.safeName(label)}.wav", "audio/wav") { Wav.write(pcm, it) }
+                            }
+                            n++
+                        }
+                    }
+                } else {
+                    val items = sc.parts.filter { edits.parts[it.id]?.hidden != true }.map { it.id to it.name } +
+                        ("score" to context.getString(R.string.full_score))
+                    val ex = if (kind == SaveKind.PDF) exporter ?: SheetExporter(context, f.outDir).also { exporter = it } else null
+                    items.forEachIndexed { i, (id, label) ->
+                        saving = context.getString(R.string.saving_n_of_m, label, i + 1, items.size)
+                        val name = "$base - ${Downloads.safeName(label)}"
+                        if (ex != null) {
+                            ex.savePdf(context, "$id.musicxml", folder, "$name.pdf")
+                        } else {
+                            withContext(Dispatchers.IO) { Downloads.saveFile(context, folder, "$name.mid", "audio/midi", File(f.outDir, "$id.mid")) }
+                        }
+                        n++
+                    }
+                }
+                val msg = context.resources.getQuantityString(R.plurals.saved_files, n, n, Downloads.displayPath(folder))
+                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("wavToSheet", "Save failed", e)
+                Toast.makeText(context, context.getString(R.string.save_failed, e.message ?: e.javaClass.simpleName), Toast.LENGTH_LONG).show()
+            } finally {
+                saving = null
+            }
+        }
+    }
 
     LaunchedEffect(songId, outputsVersion, info.title) {
         withContext(Dispatchers.IO) {
@@ -174,6 +256,8 @@ fun SongScreen(app: WavToSheetApp, songId: String, onBack: () -> Unit, onOpenPar
             },
         ) { padding ->
             Box(Modifier.fillMaxSize()) {
+                // Draws sheet music for "Save PDF" without showing it (it must be on screen to render).
+                exporter?.let { ex -> AndroidView(factory = { ex.webView }, modifier = Modifier.size(1.dp).alpha(0f)) }
                 if (!LocalPureBlack.current) {
                     Box(
                         Modifier
@@ -200,6 +284,11 @@ fun SongScreen(app: WavToSheetApp, songId: String, onBack: () -> Unit, onOpenPar
                             }
                         }
                     } else {
+                        item(key = "listen") { ListenCard(audio, hasStems) }
+                        item(key = "midi") { MidiCard(audio, stringResource(R.string.full_score)) }
+                        item(key = "download") {
+                            DownloadCard(Downloads.displayPath(Downloads.folderFor(info.title)), hasStems, saving) { save(it) }
+                        }
                         item(key = "sections") {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 GroupLabel(stringResource(R.string.sections), Modifier.weight(1f))
@@ -261,6 +350,8 @@ fun SongScreen(app: WavToSheetApp, songId: String, onBack: () -> Unit, onOpenPar
                                     count = p.noteCount,
                                     hidden = hidden,
                                     shape = shape,
+                                    midiPlaying = audio.midiFile == "${p.id}.mid",
+                                    onPlayMidi = { audio.playMidi("${p.id}.mid", p.name) },
                                     onOpen = { onOpenPart(p.id) },
                                     onRename = { renaming = p.id },
                                     onToggleHidden = {
@@ -418,6 +509,7 @@ private fun Mark(mark: String) {
 @Composable
 private fun PartRow(
     name: String, drums: Boolean, count: Int, hidden: Boolean, shape: androidx.compose.ui.graphics.Shape,
+    midiPlaying: Boolean, onPlayMidi: () -> Unit,
     onOpen: () -> Unit, onRename: () -> Unit, onToggleHidden: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -434,19 +526,27 @@ private fun PartRow(
             )
         },
         trailingContent = {
-            Box {
-                IconButton(onClick = { menu = true }) { AppIcon(R.drawable.ic_more, stringResource(R.string.part_options, name)) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.action_rename_part)) },
-                        leadingIcon = { AppIcon(R.drawable.ic_edit, null) },
-                        onClick = { menu = false; onRename() },
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onPlayMidi, enabled = !hidden) {
+                    AppIcon(
+                        if (midiPlaying) R.drawable.ic_stop else R.drawable.ic_play,
+                        stringResource(if (midiPlaying) R.string.action_stop_midi else R.string.action_play_part_midi, name),
                     )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(if (hidden) R.string.action_show_part else R.string.action_hide_part)) },
-                        leadingIcon = { AppIcon(R.drawable.ic_visibility_off, null) },
-                        onClick = { menu = false; onToggleHidden() },
-                    )
+                }
+                Box {
+                    IconButton(onClick = { menu = true }) { AppIcon(R.drawable.ic_more, stringResource(R.string.part_options, name)) }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.action_rename_part)) },
+                            leadingIcon = { AppIcon(R.drawable.ic_edit, null) },
+                            onClick = { menu = false; onRename() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(if (hidden) R.string.action_show_part else R.string.action_hide_part)) },
+                            leadingIcon = { AppIcon(R.drawable.ic_visibility_off, null) },
+                            onClick = { menu = false; onToggleHidden() },
+                        )
+                    }
                 }
             }
         },
