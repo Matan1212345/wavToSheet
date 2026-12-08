@@ -85,6 +85,16 @@ tap_text() {
   adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
 }
 
+# Taps the first element whose content description (an icon button's label) matches $1.
+tap_desc() {
+  timeout 30 adb shell uiautomator dump /sdcard/window.xml > /dev/null
+  local bounds x1 y1 x2 y2
+  bounds=$(adb shell cat /sdcard/window.xml | grep -oE "content-desc=\"($1)\"[^>]*bounds=\"[^\"]+\"" | head -n 1 |
+    grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]')
+  if [ -z "$bounds" ]; then return 1; fi
+  read -r x1 y1 x2 y2 <<< "$(echo "$bounds" | tr -c '0-9' ' ')"
+  adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
+}
 adb install -r -g "$apk" || fail "The APK didn't install"
 adb logcat -c || true
 
@@ -162,11 +172,24 @@ adb logcat -d -s wavToSheet:V | grep "Sheet rendered"
 sleep 10
 adb exec-out screencap -p > smoke-test-screen.png 2> /dev/null || true
 
+echo "Saving the part as a PDF in Downloads"
+if ! tap_desc "Save PDF to Downloads"; then
+  collect_diagnostics
+  fail "The sheet screen has no Save PDF button" decoded.txt
+fi
+if ! wait_for_log 120 "PDF (saved|failed)" "while saving the PDF"; then
+  collect_diagnostics
+  fail "Saving the PDF didn't finish within 2 minutes" decoded.txt
+fi
+if ! adb logcat -d -s wavToSheet:V | grep "PDF saved: [1-9]"; then
+  collect_diagnostics
+  fail "The PDF couldn't be saved" decoded.txt
+fi
 echo "Going to the home screen"
 adb shell input keyevent KEYCODE_HOME
 sleep 3
 check_no_crash "in the background"
 
-summary="Smoke test passed: imported a recording, processed it (${line#*Song ready: }), and drew its sheet music."
+summary="Smoke test passed: imported a recording, processed it (${line#*Song ready: }), drew its sheet music, and saved it as a PDF."
 echo "$summary"
 echo "$summary" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"

@@ -191,12 +191,13 @@ fun SheetScreen(app: WavToSheetApp, songId: String, partId: String, onBack: () -
                                     withContext(Dispatchers.IO) {
                                         Downloads.save(context, folder, name, "application/pdf") { PdfPages.write(pngs, it) }
                                     }
+                                    Log.i(TAG, "PDF saved: ${pngs.size} pages")
                                     val msg = context.resources.getQuantityString(R.plurals.saved_files, 1, 1, Downloads.displayPath(folder))
                                     Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                                 } catch (e: kotlin.coroutines.cancellation.CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
-                                    Log.w(TAG, "PDF failed", e)
+                                    Log.w(TAG, "PDF failed: ${e.message}", e)
                                     Toast.makeText(context, context.getString(R.string.save_failed, e.message ?: e.javaClass.simpleName), Toast.LENGTH_LONG).show()
                                 } finally {
                                     savingPdf = false
